@@ -119,6 +119,8 @@ test.describe("local draft preview", () => {
 
   test("renders rich MDX and copies the article link", async ({ context, page }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    // Time runs normally until the lightbox test pauses it to hold the close animation.
+    await page.clock.install()
     await page.goto("/blog")
 
     await expect(page.getByRole("heading", { name: en.blog.drafts })).toBeVisible()
@@ -171,10 +173,16 @@ test.describe("local draft preview", () => {
     await expect(
       page.getByRole("dialog", { name: `${en.blog.fullscreenImage}: E2E cover image` })
     ).toBeVisible()
+    // Freeze animation frames so the click lands while the overlay is still closing.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
     await page.keyboard.press("Escape")
+    const exitShield = page.locator("[data-lightbox-exit-shield]")
+    await expect(exitShield).toBeAttached()
     await page.mouse.click(coverBox.x + coverBox.width / 2, coverBox.y + coverBox.height / 2)
+    await expect(exitShield).toBeAttached()
+    await page.clock.resume()
     await expect(page.getByRole("dialog", { name: en.blog.fullscreenImage })).toBeHidden()
-    await expect(page.locator("[data-lightbox-exit-shield]")).toHaveCount(0)
+    await expect(exitShield).toHaveCount(0)
 
     await page
       .getByRole("button", { name: `${en.blog.enlargeImage}: E2E inline image` })
