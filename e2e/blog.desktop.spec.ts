@@ -163,6 +163,19 @@ test.describe("local draft preview", () => {
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog", { name: en.blog.fullscreenImage })).toBeHidden()
 
+    // A click while the overlay fades out must not reach the image behind it and reopen it.
+    const coverTrigger = page.getByRole("button", { name: `${en.blog.enlargeImage}: E2E cover image` })
+    const coverBox = await coverTrigger.boundingBox()
+    if (!coverBox) throw new Error("The cover image trigger has no bounding box")
+    await coverTrigger.click()
+    await expect(
+      page.getByRole("dialog", { name: `${en.blog.fullscreenImage}: E2E cover image` })
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await page.mouse.click(coverBox.x + coverBox.width / 2, coverBox.y + coverBox.height / 2)
+    await expect(page.getByRole("dialog", { name: en.blog.fullscreenImage })).toBeHidden()
+    await expect(page.locator("[data-lightbox-exit-shield]")).toHaveCount(0)
+
     await page
       .getByRole("button", { name: `${en.blog.enlargeImage}: E2E inline image` })
       .click()

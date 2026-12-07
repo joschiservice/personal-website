@@ -40,6 +40,9 @@ export function ZoomableBlogImage({
   ...imageProps
 }: ZoomableBlogImageProps) {
   const [isOpen, setIsOpen] = useState(false);
+  // AnimatePresence makes the exiting overlay inert, so clicks would pass through it to the
+  // page while it fades out. A plain shield catches them until the exit finishes.
+  const [isClosing, setIsClosing] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const focusRingTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -52,6 +55,11 @@ export function ZoomableBlogImage({
       ? imageProps.width / imageProps.height
       : 16 / 9);
   const layoutId = prefersReducedMotion ? undefined : `blog-image-${imageId}`;
+
+  const closeLightbox = useCallback(() => {
+    setIsOpen(false);
+    setIsClosing(true);
+  }, []);
 
   const suppressTriggerFocusRing = useCallback((untilBlur = false) => {
     const trigger = triggerRef.current;
@@ -79,7 +87,7 @@ export function ZoomableBlogImage({
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         restoreFocusWithoutRingRef.current = false;
-        setIsOpen(false);
+        closeLightbox();
       }
       if (event.key === "Tab") {
         event.preventDefault();
@@ -95,7 +103,7 @@ export function ZoomableBlogImage({
       suppressTriggerFocusRing(restoreFocusWithoutRingRef.current);
       trigger?.focus();
     };
-  }, [isOpen, suppressTriggerFocusRing]);
+  }, [isOpen, closeLightbox, suppressTriggerFocusRing]);
 
   useEffect(
     () => () => {
@@ -104,8 +112,16 @@ export function ZoomableBlogImage({
     [],
   );
 
+  const exitShield = isClosing ? (
+    <div
+      aria-hidden="true"
+      data-lightbox-exit-shield=""
+      style={{ position: "fixed", inset: 0, zIndex: 1100 }}
+    />
+  ) : null;
+
   const lightbox = (
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={() => setIsClosing(false)}>
       {isOpen ? (
         <motion.div
           className={styles.imageLightbox}
@@ -125,7 +141,7 @@ export function ZoomableBlogImage({
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               restoreFocusWithoutRingRef.current = true;
-              setIsOpen(false);
+              closeLightbox();
             }
           }}
         >
@@ -155,7 +171,7 @@ export function ZoomableBlogImage({
               onPointerDown={() => {
                 restoreFocusWithoutRingRef.current = true;
               }}
-              onClick={() => setIsOpen(false)}
+              onClick={closeLightbox}
             >
               <HiXMark aria-hidden="true" />
             </button>
@@ -220,7 +236,10 @@ export function ZoomableBlogImage({
           delete event.currentTarget.dataset.suppressFocusRing;
           event.currentTarget.style.removeProperty("outline");
         }}
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          setIsClosing(false);
+          setIsOpen(true);
+        }}
       >
         <motion.span
           layoutId={layoutId}
@@ -237,7 +256,15 @@ export function ZoomableBlogImage({
           <HiOutlineArrowsPointingOut />
         </span>
       </button>
-      {typeof document !== "undefined" ? createPortal(lightbox, document.body) : null}
+      {typeof document !== "undefined"
+        ? createPortal(
+            <>
+              {exitShield}
+              {lightbox}
+            </>,
+            document.body,
+          )
+        : null}
     </>
   );
 }
