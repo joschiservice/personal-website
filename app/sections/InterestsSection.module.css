@@ -19,6 +19,7 @@
 }
 
 .layout {
+  --section-entry-opacity: var(--prepaint-opacity);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
@@ -132,6 +133,10 @@
   aspect-ratio: 1;
   max-height: 36rem;
   width: 100%;
+
+  &[data-preparing] .pile[data-active="true"] .photo {
+    will-change: transform;
+  }
 
   &:hover {
     --spread: 1.4;

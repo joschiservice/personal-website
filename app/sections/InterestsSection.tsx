@@ -16,6 +16,34 @@ const VIDEO_ICONS: Record<InterestVideoTile["icon"], typeof LuRocket> = {
   cog: LuCog,
 };
 
+// Split the first raster of the desktop photo stack across scroll frames.
+// Release the layers offscreen so the rotated edges render as usual on entry.
+function preparePhotos(stage: HTMLDivElement | null) {
+  if (!stage || !window.matchMedia("(width > 900px) and (prefers-reduced-motion: no-preference)").matches) return;
+
+  const releaseDistance = 180;
+  const approach = new IntersectionObserver(([entry]) => {
+    if (!entry) return;
+    stage.toggleAttribute(
+      "data-preparing",
+      entry.isIntersecting && entry.boundingClientRect.top > window.innerHeight + releaseDistance,
+    );
+  }, { rootMargin: "0px 0px 800px" });
+
+  const release = () => {
+    approach.disconnect();
+    nearby.disconnect();
+    stage.removeAttribute("data-preparing");
+  };
+  const nearby = new IntersectionObserver(([entry]) => {
+    if (entry?.isIntersecting) release();
+  }, { rootMargin: `0px 0px ${releaseDistance}px` });
+
+  approach.observe(stage);
+  nearby.observe(stage);
+  return release;
+}
+
 export function InterestsSection({
   copy,
   newTabLabel,
@@ -73,7 +101,7 @@ export function InterestsSection({
             </div>
           </div>
 
-          <div className={styles.stage}>
+          <div ref={preparePhotos} className={styles.stage}>
             {items.map((interest, index) => (
               <div
                 className={styles.pile}
@@ -112,6 +140,7 @@ export function InterestsSection({
                       src={image}
                       alt=""
                       fill
+                      fetchPriority={index === activeIndex ? "auto" : "low"}
                       sizes="(max-width: 900px) 58vw, 360px"
                       className="object-cover"
                     />
