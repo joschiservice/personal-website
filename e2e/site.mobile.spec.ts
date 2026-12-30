@@ -159,3 +159,18 @@ test("reflows the editorial profile into a single reading column", async ({ page
   expect(layout.narrativeColumns.split(" ")).toHaveLength(1)
   expect(layout.hasHorizontalOverflow).toBe(false)
 })
+
+test("reveals tool cards and pins a rarity with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/#tools")
+  const deck = page.getByRole("list", { name: en.tools.collectionLabel })
+  const legendary = page.locator('button[data-rarity="legendary"]')
+  await legendary.tap()
+  await expect(deck).toHaveAttribute("data-spotlight", "legendary")
+  const slot = deck.getByRole("listitem").first()
+  await slot.scrollIntoViewIfNeeded()
+  await expect(slot).toHaveCSS("opacity", "1")
+  await expect(slot.locator("dl > div").last()).toHaveCSS("opacity", "1")
+  await legendary.tap()
+  await expect(deck).not.toHaveAttribute("data-spotlight", "legendary")
+})

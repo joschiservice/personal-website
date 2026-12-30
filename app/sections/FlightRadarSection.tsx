@@ -62,15 +62,12 @@ export function FlightRadarSection({
 }) {
   const boardRef = useRef<HTMLDivElement>(null);
   const isVisible = useInView(boardRef, { once: true, amount: 0.25 });
-  const [activeAirport, setActiveAirport] = useState<AirportCode | null>(null);
-  const codes = Object.keys(airports) as AirportCode[];
 
   const headlineStats = [
     { label: copy.flightsLabel, value: flightStats.flights },
     { label: copy.distanceLabel, value: flightStats.distance },
     { label: copy.hoursLabel, value: flightStats.hours },
   ];
-  const activeFlights = activeAirport ? countFlights(activeAirport) : 0;
 
   return (
     <section className={`editorial-section ${styles.section}`} aria-labelledby="travel-log-heading">
@@ -89,64 +86,7 @@ export function FlightRadarSection({
           className={`${styles.board} motion-section-content`}
           data-visible={isVisible}
         >
-          <div className={styles.map} onPointerLeave={() => setActiveAirport(null)}>
-            <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} role="img" aria-label={copy.mapLabel}>
-              {routes.map((route, index) => (
-                <path
-                  key={route.id}
-                  className={styles.route}
-                  d={route.path}
-                  pathLength={1}
-                  data-state={
-                    !activeAirport
-                      ? undefined
-                      : route.from === activeAirport || route.to === activeAirport
-                        ? "active"
-                        : "muted"
-                  }
-                  style={
-                    {
-                      "--route-weight": 1 + Math.log2(route.count) * 0.55,
-                      "--route-delay": `${index * ROUTE_STAGGER_MS}ms`,
-                    } as React.CSSProperties
-                  }
-                />
-              ))}
-              {codes.map((code) => {
-                const { x, y } = projectAirport(code);
-                const labelOffset = LABEL_OFFSETS[code];
-
-                return (
-                  <g key={code}>
-                    <circle className={styles.airport} cx={x} cy={y} r={3.4} data-active={code === activeAirport} />
-                    {labelOffset !== undefined && (
-                      <text className={styles.airportLabel} x={x} y={y + labelOffset} textAnchor="middle">
-                        {airports[code].city.replace(" Narita", "")}
-                      </text>
-                    )}
-                    <circle
-                      className={styles.airportTarget}
-                      cx={x}
-                      cy={y}
-                      r={11}
-                      onPointerEnter={() => setActiveAirport(code)}
-                      onClick={() => setActiveAirport(code)}
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-            <p className={styles.readout} data-visible={activeAirport !== null} aria-hidden="true">
-              {activeAirport && (
-                <>
-                  <strong>{airports[activeAirport].city}</strong>
-                  <span>
-                    {activeAirport} · {activeFlights} {activeFlights === 1 ? copy.flightSingular : copy.flightPlural}
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
+          <FlightMap copy={copy} />
 
           <div className={styles.pass}>
             <div className={styles.passBody}>
@@ -199,5 +139,73 @@ export function FlightRadarSection({
         </div>
       </Container>
     </section>
+  );
+}
+
+const markers = (Object.keys(airports) as AirportCode[]).map((code) => ({
+  code,
+  ...projectAirport(code),
+  labelOffset: LABEL_OFFSETS[code],
+}));
+
+// Keep airport hover updates local to the SVG and its readout.
+function FlightMap({ copy }: { copy: Dictionary["flightRadar"] }) {
+  const [activeAirport, setActiveAirport] = useState<AirportCode | null>(null);
+  const activeFlights = activeAirport ? countFlights(activeAirport) : 0;
+
+  return (
+    <div className={styles.map} onPointerLeave={() => setActiveAirport(null)}>
+      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} role="img" aria-label={copy.mapLabel}>
+        {routes.map((route, index) => (
+          <path
+            key={route.id}
+            className={styles.route}
+            d={route.path}
+            pathLength={1}
+            data-state={
+              !activeAirport
+                ? undefined
+                : route.from === activeAirport || route.to === activeAirport
+                  ? "active"
+                  : "muted"
+            }
+            style={
+              {
+                "--route-weight": 1 + Math.log2(route.count) * 0.55,
+                "--route-delay": `${index * ROUTE_STAGGER_MS}ms`,
+              } as React.CSSProperties
+            }
+          />
+        ))}
+        {markers.map(({ code, x, y, labelOffset }) => (
+          <g key={code}>
+            <circle className={styles.airport} cx={x} cy={y} r={3.4} data-active={code === activeAirport} />
+            {labelOffset !== undefined && (
+              <text className={styles.airportLabel} x={x} y={y + labelOffset} textAnchor="middle">
+                {airports[code].city.replace(" Narita", "")}
+              </text>
+            )}
+            <circle
+              className={styles.airportTarget}
+              cx={x}
+              cy={y}
+              r={11}
+              onPointerEnter={() => setActiveAirport(code)}
+              onClick={() => setActiveAirport(code)}
+            />
+          </g>
+        ))}
+      </svg>
+      <p className={styles.readout} data-visible={activeAirport !== null} aria-hidden="true">
+        {activeAirport && (
+          <>
+            <strong>{airports[activeAirport].city}</strong>
+            <span>
+              {activeAirport} · {activeFlights} {activeFlights === 1 ? copy.flightSingular : copy.flightPlural}
+            </span>
+          </>
+        )}
+      </p>
+    </div>
   );
 }

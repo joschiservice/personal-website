@@ -189,6 +189,79 @@ test("renders the tools card deck", async ({ page }) => {
   ).toContainText(String(legendaryCount).padStart(2, "0"))
 })
 
+test("prepares nearby tool cards and releases their layers after the flip", async ({ page }) => {
+  await page.goto("/")
+  const slot = page.getByRole("list", { name: en.tools.collectionLabel }).getByRole("listitem").first()
+  const header = slot.locator("header")
+  const approach = () =>
+    slot.evaluate((element) => {
+      const top = window.scrollY + element.getBoundingClientRect().top
+      window.scrollTo({ top: top - window.innerHeight - 200, behavior: "instant" })
+    })
+
+  await approach()
+  await expect(header).toHaveCSS("will-change", "transform")
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }))
+  await expect(header).toHaveCSS("will-change", "auto")
+
+  await approach()
+  await expect(header).toHaveCSS("will-change", "transform")
+  await slot.evaluate((element) => element.scrollIntoView({ behavior: "instant", block: "center" }))
+  await expect(header).toHaveCSS("will-change", "auto")
+  await expect(slot.locator("dl > div").last()).toHaveCSS("opacity", "1")
+})
+
+test("reveals every stat after jumping directly to the tool cards", async ({ page }) => {
+  await page.goto("/#tools")
+  const deck = page.getByRole("list", { name: en.tools.collectionLabel })
+  const card = deck.getByRole("listitem").first()
+  await card.evaluate((slot) => slot.scrollIntoView({ behavior: "instant", block: "center" }))
+  const stats = card.locator("dl > div")
+  await expect(stats).toHaveCount(3)
+  for (const stat of await stats.all()) {
+    await expect(stat).toHaveCSS("opacity", "1")
+    await expect(stat).toHaveCSS("transform", "none")
+  }
+})
+
+test("releases the Interests photo layers before the reveal", async ({ page }) => {
+  await page.goto("/")
+  const photo = page.locator('#interests [data-active="true"] img').first().locator("..")
+  const scrollNear = (distance: number) =>
+    photo.evaluate((element, gap) => {
+      const top = window.scrollY + element.getBoundingClientRect().top
+      window.scrollTo({ top: top - window.innerHeight - gap, behavior: "instant" })
+    }, distance)
+
+  await scrollNear(480)
+  await expect(photo).toHaveCSS("will-change", "transform")
+  await scrollNear(1100)
+  await expect(photo).toHaveCSS("will-change", "auto")
+  await scrollNear(480)
+  await expect(photo).toHaveCSS("will-change", "transform")
+  await scrollNear(100)
+  await expect(photo).toHaveCSS("will-change", "auto")
+  await expect(photo).not.toBeInViewport()
+  await photo.scrollIntoViewIfNeeded()
+  await expect(photo).toHaveCSS("will-change", "auto")
+})
+
+test("releases the boarding pass layers before the pass becomes visible", async ({ page }) => {
+  await page.goto("/")
+  const pass = page.locator('[aria-labelledby="travel-log-heading"] a').locator("..")
+  await expect(pass).toHaveCSS("will-change", "opacity")
+  const preparedWhileVisible = await pass.evaluate(async (element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" })
+    for (;;) {
+      await new Promise(requestAnimationFrame)
+      const style = getComputedStyle(element)
+      if (Number(style.opacity) > 0) return style.willChange
+    }
+  })
+  expect(preparedWhileVisible).toBe("auto")
+  await expect(pass).toHaveCSS("opacity", "1")
+})
+
 test("renders imprint contact links", async ({ page }) => {
   await page.goto("/imprint")
 
@@ -262,4 +335,85 @@ test("shows the site's 404 page for a missing file", async ({ page }) => {
   expect(response?.status()).toBe(404)
   await expect(page.getByRole("heading", { name: en.notFound.title })).toBeVisible()
   await expect(page.getByRole("navigation").first()).toBeVisible()
+})
+
+test("tracks the reading position after leaving and returning to the timeline", async ({ page }) => {
+  await page.goto("/")
+  const stops = page.locator("[data-timeline-stop]")
+  const second = stops.nth(1)
+  const marker = second.locator("[data-timeline-marker]")
+  await expect(marker).toHaveCSS("will-change", "transform")
+  await second.evaluate((stop) => stop.scrollIntoView({ behavior: "instant" }))
+  await expect(second).toHaveAttribute("data-active", "true")
+  await expect(marker).toHaveCSS("will-change", "auto")
+  await expect(stops.first()).toHaveAttribute("data-reached", "true")
+
+  await page.locator("#tools").evaluate((section) => section.scrollIntoView({ behavior: "instant" }))
+  await expect(second).toHaveAttribute("data-active", "false")
+  await stops.first().evaluate((stop) => stop.scrollIntoView({ behavior: "instant" }))
+  await expect(stops.first()).toHaveAttribute("data-active", "true")
+  await expect(second).toHaveAttribute("data-reached", "false")
+})
+
+test.describe("static tool cards", () => {
+  test.use({ javaScriptEnabled: false })
+
+  test("shows the card faces and stats without JavaScript", async ({ page }) => {
+    await page.goto("/#tools")
+    const deck = page.getByRole("list", { name: en.tools.collectionLabel })
+    const slots = deck.getByRole("listitem")
+    await expect(slots).toHaveCount(en.tools.items.length)
+    for (const slot of await slots.all()) {
+      await expect(slot).toHaveCSS("opacity", "1")
+      await expect(slot.locator("[data-tool]")).toHaveCSS("visibility", "visible")
+      await expect(slot.locator("dl > div").first()).toHaveCSS("opacity", "1")
+    }
+  })
+})
+
+test("pauses offscreen steam and preserves its animation clock on return", async ({ page }) => {
+  await page.goto("/")
+  const coffee = page.locator('[data-icon="coffee"]')
+  const steam = () => coffee.evaluate((icon) =>
+    icon.getAnimations({ subtree: true }).map(({ playState, startTime }) => ({ playState, startTime }))
+  )
+  const states = async () => (await steam()).map(({ playState }) => playState)
+  await expect.poll(states).toEqual(["paused", "paused", "paused"])
+  const showCoffee = () => coffee.evaluate((icon) =>
+    icon.scrollIntoView({ block: "center", behavior: "instant" })
+  )
+  await showCoffee()
+  await expect.poll(states).toEqual(["running", "running", "running"])
+  const original = await steam()
+  await page.locator("#tools").evaluate((tools) => tools.scrollIntoView({ behavior: "instant" }))
+  await expect.poll(states).toEqual(["paused", "paused", "paused"])
+  await showCoffee()
+  await expect.poll(steam).toEqual(original)
+})
+
+test("only transitions stats and flight routes when they enter view", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("transitionrun", (event) => {
+      if (!(event.target instanceof Element)) return
+      if (event.target.matches("[data-motion-metric]") && event.propertyName === "opacity") {
+        document.documentElement.dataset.metricTransition = "true"
+      }
+      if (event.target.matches("path") && event.propertyName === "stroke-dashoffset") {
+        document.documentElement.dataset.routeTransition = "true"
+      }
+    })
+  })
+  await page.goto("/")
+  const root = page.locator("html")
+  await expect(root).toHaveAttribute("data-motion-ready", "true")
+  await expect(page.locator('[data-icon="coffee"]')).toBeAttached()
+  await page.evaluate(() => new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  ))
+  await expect(root).not.toHaveAttribute("data-metric-transition", "true")
+  await expect(root).not.toHaveAttribute("data-route-transition", "true")
+  await page.locator("[data-motion-metric]").first().scrollIntoViewIfNeeded()
+  await expect(root).toHaveAttribute("data-metric-transition", "true")
+  await page.locator('section[aria-labelledby="travel-log-heading"] svg[role="img"]').scrollIntoViewIfNeeded()
+  await expect(root).toHaveAttribute("data-route-transition", "true")
 })

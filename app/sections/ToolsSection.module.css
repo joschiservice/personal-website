@@ -112,7 +112,7 @@
     ),
     linear-gradient(145deg, rgb(255 255 255 / 3.5%), transparent 42%);
   box-shadow: var(--depth-interactive);
-  /* Tilt and lift are eased per frame in ToolsSection, so transform has no transition. */
+  /* Tilt and lift are eased per frame in useCardTilt, so transform has no transition. */
   transform: translateY(var(--lift)) rotateX(var(--tilt-x))
     rotateY(var(--tilt-y));
   transform-style: preserve-3d;
@@ -281,6 +281,15 @@
   transform-style: preserve-3d;
 }
 
+/* Prepare the face while it is still covered by the back of the card. */
+.flipper[data-preparing] {
+  & .frame > *,
+  & .art::before,
+  & .logo {
+    will-change: transform;
+  }
+}
+
 /* The face-down side a card shows while it's being dealt. */
 .cardBack {
   position: absolute;
@@ -365,7 +374,7 @@
     0 4px 0 var(--page-deep),
     var(--shadow-x) calc(1.3rem + var(--depth) * 0.9rem + var(--shadow-y))
       calc(2.2rem + var(--depth) * 1.3rem) -1.15rem rgb(0 0 0 / 88%);
-  /* Tilt and lift are eased per frame in ToolsSection, so transform has no transition. */
+  /* Tilt and lift are eased per frame in useCardTilt, so transform has no transition. */
   transform: translateY(var(--lift)) rotateX(var(--tilt-x))
     rotateY(var(--tilt-y));
   transform-style: preserve-3d;
@@ -865,5 +874,20 @@
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Motion renders the waiting pose on the server. With scripting disabled
+   there is no viewport observer to turn cards face up. */
+@media (scripting: none) {
+  .slot,
+  .flipper,
+  .traits > div {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .cardBack {
+    display: none;
   }
 }

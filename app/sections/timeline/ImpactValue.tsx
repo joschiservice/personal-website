@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { observeReveal } from "@/app/components/system/observeReveal";
 import styles from "./TimelineSection.module.css";
 
 const COUNT_DURATION_MS = 800;
@@ -66,10 +67,11 @@ export function ImpactValue({
     const target = Number(finalDigits.replaceAll(",", ""));
 
     const finish = () => {
-      if (number) number.textContent = finalDigits;
+      if (number && number.textContent !== finalDigits) number.textContent = finalDigits;
       delete root.dataset.state;
     };
 
+    let lastCount = 0;
     const countUp = (startedAt: number, now: number) => {
       if (!number) return;
 
@@ -81,7 +83,10 @@ export function ImpactValue({
 
       const eased = 1 - (1 - progress) ** 3;
       const current = Math.round(target * eased);
-      number.textContent = groupDigits ? current.toLocaleString("en-US") : String(current);
+      if (current !== lastCount) {
+        number.textContent = groupDigits ? current.toLocaleString("en-US") : String(current);
+        lastCount = current;
+      }
       frame = window.requestAnimationFrame((time) => countUp(startedAt, time));
     };
 
@@ -98,18 +103,12 @@ export function ImpactValue({
     root.dataset.state = "waiting";
     if (number) number.textContent = "0";
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        observer.disconnect();
-        startTimer = setTimeout(start, sequenceDelay);
-      },
-      { rootMargin: "0px 0px -12%", threshold: 0.2 }
-    );
-    observer.observe(root.closest("dl") ?? root);
+    const stopObserving = observeReveal(root.closest("dl") ?? root, () => {
+      startTimer = setTimeout(start, sequenceDelay);
+    });
 
     return () => {
-      observer.disconnect();
+      stopObserving();
       clearTimeout(startTimer);
       window.cancelAnimationFrame(frame);
       finish();

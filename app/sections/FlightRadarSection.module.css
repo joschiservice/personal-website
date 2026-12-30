@@ -15,6 +15,11 @@
 
 .board {
   position: relative;
+
+  /* Prepaint the stacked board. Desktop prepares the pass separately. */
+  @media (width <= 980px) {
+    --section-entry-opacity: var(--prepaint-opacity);
+  }
 }
 
 .map {
@@ -324,20 +329,52 @@
   }
 }
 
+/* Prepare the desktop pass separately from the map, then release both
+   layers during the 450ms delay, before the tilted pass starts fading in. */
+@media (width > 980px) and (prefers-reduced-motion: no-preference) {
+  html[data-motion-ready="true"] .board {
+    --pass-layer: auto;
+    transition: --pass-layer 0s 200ms allow-discrete;
+
+    &:not([data-visible="true"]) {
+      --pass-layer: opacity;
+      transition: none;
+    }
+
+    & .pass,
+    & .passBody {
+      will-change: var(--pass-layer);
+    }
+  }
+}
+
 /* Only hidden once the motion runtime is ready, so the section is complete without JavaScript. */
 html[data-motion-ready="true"] .board:not([data-visible="true"]) {
+  /* Set the waiting pose immediately. The visible state owns the entrance. */
+  & .route,
+  & .airport,
+  & .airportLabel,
+  & .pass {
+    transition: none;
+  }
+
   & .route {
     stroke-dashoffset: 1;
   }
 
   & .airport,
   & .airportLabel {
-    opacity: 0;
+    opacity: var(--prepaint-opacity);
   }
 
   & .pass {
     opacity: 0;
     transform: translateY(1.5rem) rotate(var(--pass-tilt));
+
+    /* The stacked layout has no desktop pass layers to prepare it. */
+    @media (width <= 980px) {
+      opacity: var(--prepaint-opacity);
+    }
   }
 }
 
