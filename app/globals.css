@@ -65,6 +65,9 @@
   --font-mono: var(--font-jetbrains-mono), var(--font-jetbrains-mono-numero), ui-monospace, SFMono-Regular, Menlo, monospace;
   --gutter: clamp(1.25rem, 5vw, 4rem);
   --section-space: clamp(5.5rem, 9vw, 8.5rem);
+  /* Let Chromium paint before a fade starts. This alpha still rounds
+     to transparent even at 16 bits per channel. */
+  --prepaint-opacity: 1e-12;
   --motion-distance-page: 0.75rem;
   --motion-distance-section: 1.25rem;
   --motion-lift-control: -3px;
@@ -311,7 +314,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent-soft); o
 /* Motion system ---------------------------------------------------------- */
 
 @keyframes motion-section-enter {
-  from { opacity: 0; transform: translateY(var(--motion-distance-section)); }
+  from { opacity: var(--section-entry-opacity, 0); transform: translateY(var(--motion-distance-section)); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -323,20 +326,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent-soft); o
   }
 }
 
-html[data-motion-ready="true"] [data-motion-metric] {
+html[data-motion-ready="true"] [data-motion-metric][data-revealed="true"] {
   transition:
     opacity 480ms var(--motion-ease-out),
     transform 480ms var(--motion-ease-out);
+
+  &:nth-child(2) { transition-delay: 45ms; }
+  &:nth-child(3) { transition-delay: 90ms; }
+  &:nth-child(4) { transition-delay: 135ms; }
 }
 
 html[data-motion-ready="true"] [data-motion-metric]:not([data-revealed="true"]) {
   opacity: 0;
   transform: translateY(var(--motion-distance-section));
 }
-
-html[data-motion-ready="true"] [data-motion-metric]:nth-child(2) { transition-delay: 45ms; }
-html[data-motion-ready="true"] [data-motion-metric]:nth-child(3) { transition-delay: 90ms; }
-html[data-motion-ready="true"] [data-motion-metric]:nth-child(4) { transition-delay: 135ms; }
 
 .text-action svg {
   transition:
